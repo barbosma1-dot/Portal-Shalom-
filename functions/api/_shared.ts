@@ -32,11 +32,6 @@ export const appConfigs: Record<string, { urlVar: string; keyVar: string; defaul
     keyVar: "SUPABASE_SERVICE_KEY_ADORACOOSHALOM",
     defaultUrl: "https://adora-o-shalom.pages.dev"
   },
-  cifrash: {
-    urlVar: "SUPABASE_URL_CIFRASH",
-    keyVar: "SUPABASE_SERVICE_KEY_CIFRASH",
-    defaultUrl: "https://cifras-sh.pages.dev"
-  },
   benfeitorpaz: {
     urlVar: "SUPABASE_URL_BENFEITORPAZ",
     keyVar: "SUPABASE_SERVICE_KEY_BENFEITORPAZ",
@@ -47,19 +42,6 @@ export const appConfigs: Record<string, { urlVar: string; keyVar: string; defaul
     keyVar: "SUPABASE_SERVICE_KEY_INVENTARIOSH",
     defaultUrl: "https://invent-rio-sh.pages.dev"
   }
-};
-
-// Hardcoded fallback list for app authorizations (used when table doesn't exist or during migration)
-export const fallbackAuthorizations: Record<string, string[]> = {
-  pashalom: ["barbosma1@gmail.com"],
-  poshalom: ["barbosma1@gmail.com"],
-  gestopro: ["barbosma1@gmail.com"],
-  evansh: ["barbosma1@gmail.com"],
-  adoracaoshalom: ["barbosma1@gmail.com"],
-  cifrash: ["barbosma1@gmail.com"],
-  wopsh: ["barbosma1@gmail.com"],
-  benfeitorpaz: ["barbosma1@gmail.com"],
-  inventariosh: ["barbosma1@gmail.com"]
 };
 
 // Helper to get the main Portal Supabase Client
@@ -98,11 +80,6 @@ export async function getUserEmailFromRequest(env: any, request: Request): Promi
     return await verifyUserToken(env, token);
   }
   
-  const xMockEmail = request.headers.get("x-mock-email");
-  if (xMockEmail === "visitante.shalom@comunidadeshalom.org.br") {
-    return xMockEmail;
-  }
-  
   return null;
 }
 
@@ -116,31 +93,28 @@ export async function isUserAuthorizedForApp(env: any, email: string, appId: str
     return true;
   }
   
-  // Visitor / Demo simulation email gets demo access to specific apps
-  if (normalizedEmail === "visitante.shalom@comunidadeshalom.org.br") {
-    return ["adoracaoshalom", "cifrash"].includes(appId);
-  }
-  
   try {
     const portalClient = getPortalClient(env);
+
+    // 1) Nível de acesso pela função cadastrada na base do Portal
+    const { data: apps, error: erroApps } = await portalClient.rpc("portal_apps_do_email", { p_email: normalizedEmail });
+    if (erroApps) console.error("Erro ao consultar o nível de acesso:", erroApps.message);
+    if (Array.isArray(apps) && apps.includes(appId)) return true;
+
+    // 2) Liberação individual feita pelo administrador no Painel Admin
     const { data, error } = await portalClient
       .from("app_authorizations")
       .select("id")
       .eq("email", normalizedEmail)
       .eq("app_id", appId);
-      
     if (error) {
-      console.warn(`[Supabase Fallback] Erro ao ler tabela app_authorizations, usando lista offline. Detalhe:`, error.message);
-      // Fallback to hardcoded list if database table is not created yet
-      const fallbackList = fallbackAuthorizations[appId] || [];
-      return fallbackList.map(e => e.toLowerCase().trim()).includes(normalizedEmail);
+      console.error("Erro ao ler app_authorizations:", error.message);
+      return false; // na dúvida, nega
     }
-    
-    return data && data.length > 0;
+    return !!data && data.length > 0;
   } catch (err) {
     console.error("Erro ao verificar autorização:", err);
-    const fallbackList = fallbackAuthorizations[appId] || [];
-    return fallbackList.map(e => e.toLowerCase().trim()).includes(normalizedEmail);
+    return false;
   }
 }
 
