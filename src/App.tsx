@@ -22,6 +22,7 @@ import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import { LOGOS } from "./lib/logos";
 import { UserSession } from "./types";
 import AdminPanel from "./components/AdminPanel";
+import MinhaArea from "./components/MinhaArea";
 
 // Lista dos aplicativos. A logo de cada um vem de LOGOS[id] (src/lib/logos.ts).
 const staticApps = [
@@ -30,7 +31,6 @@ const staticApps = [
   { id: "gestopro", name: "Gestão Pro", url: "https://gest-opro.pages.dev" },
   { id: "evansh", name: "Evangelização Shalom", url: "https://evansh.pages.dev" },
   { id: "adoracaoshalom", name: "Adoração Shalom", url: "https://adora-o-shalom.pages.dev" },
-  { id: "cifrash", name: "Cifras Shalom", url: "https://cifras-sh.pages.dev" },
   { id: "wopsh", name: "WOP Shalom", url: "https://wopsh.pages.dev" },
   { id: "benfeitorpaz", name: "Benfeitor da Paz", url: "https://benfeitor-da-paz.pages.dev" },
   { id: "inventariosh", name: "Inventário Shalom", url: "https://invent-rio-sh.pages.dev" }
@@ -49,7 +49,7 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [appsStatus, setAppsStatus] = useState<Record<string, { id: string; name: string; url: string; hasKeys: boolean; isAuthorized?: boolean }>>({});
-  const [portalView, setPortalView] = useState<"launcher" | "admin">("launcher");
+  const [portalView, setPortalView] = useState<"launcher" | "admin" | "equipe">("launcher");
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Fetch app status configurations from local backend API
@@ -112,19 +112,6 @@ export default function App() {
   // Quem vê o Painel Admin: administrador confirmado pelo servidor (portal_admins) ou o administrador raiz de sempre.
   // O servidor continua sendo quem autoriza de verdade cada ação do painel.
   const canAdmin = isAdmin || session?.email?.toLowerCase().trim() === "barbosma1@gmail.com";
-
-  const handleDemoLogin = () => {
-    const demoSession: UserSession = {
-      email: "visitante.shalom@comunidadeshalom.org.br",
-      name: "Visitante Shalom",
-      token: "demo_access_token_secure_jwt_simulation",
-      isMock: true
-    };
-    setSession(demoSession);
-    localStorage.setItem("portal_shalom_demo_session", JSON.stringify(demoSession));
-    setSuccess("Entrou com sucesso no Modo de Demonstração!");
-    setTimeout(() => setSuccess(null), 3000);
-  };
 
   // Escutar prompt de instalação do PWA
   useEffect(() => {
@@ -443,6 +430,17 @@ export default function App() {
                       <LayoutGrid size={18} />
                       <span>Launcher</span>
                     </button>
+                    <button
+                      onClick={() => { setPortalView("equipe"); setMenuOpen(false); }}
+                      className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+                        portalView === "equipe"
+                          ? "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <Sparkles size={18} />
+                      <span>Grupos e equipe</span>
+                    </button>
                     {canAdmin && (
                       <button
                         onClick={() => { setPortalView("admin"); setMenuOpen(false); }}
@@ -556,7 +554,7 @@ export default function App() {
                   Portal de Aplicativos
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mb-8">
-                  Acesse com SSO (Single Sign-On) todos os sistemas integrados da comunidade Shalom em um só clique.
+                  Entre com a sua conta Google para acessar os sistemas da comunidade Shalom.
                 </p>
 
                 {/* LOGIN OPTIONS */}
@@ -566,23 +564,8 @@ export default function App() {
                     <>
                       <GoogleLogin onClick={handleGoogleLogin} id="supabase-google-login-button" />
 
-                      <div className="flex items-center my-4">
-                        <div className="flex-grow border-t border-slate-250 dark:border-slate-800" />
-                        <span className="px-3 text-xs text-slate-400 font-semibold uppercase tracking-wider">ou</span>
-                        <div className="flex-grow border-t border-slate-250 dark:border-slate-800" />
-                      </div>
                     </>
                   )}
-
-                  {/* Option B: Visitor / Demo Session */}
-                  <button
-                    onClick={handleDemoLogin}
-                    className="w-full h-12 rounded-xl font-semibold flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white transition-all duration-200 cursor-pointer shadow-md shadow-amber-500/10 active:scale-98"
-                    id="demo-login-button"
-                  >
-                    <Unlock size={16} />
-                    Entrar como Visitante (Modo Demo)
-                  </button>
 
                   {!isSupabaseConfigured && (
                     <div className="bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 text-left mt-4">
@@ -614,6 +597,8 @@ export default function App() {
             >
               {portalView === "admin" && canAdmin ? (
                 <AdminPanel session={session} />
+              ) : portalView === "equipe" ? (
+                <MinhaArea modo="equipe" />
               ) : (
                 /* LAUNCHER: cada app é a própria logo; só os símbolos de SSO e de liberação */
                 <div className="space-y-6">
@@ -627,7 +612,7 @@ export default function App() {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 max-w-3xl mx-auto w-full" id="apps-grid">
-                    {staticApps.map((app, index) => {
+                    {staticApps.filter(a => appsStatus[a.id]?.isAuthorized).map((app, index) => {
                       const st = appsStatus[app.id];
                       const authorized = !!st?.isAuthorized;
                       const hasKeys = !!st?.hasKeys;
@@ -657,6 +642,12 @@ export default function App() {
                       );
                     })}
                   </div>
+                  {Object.keys(appsStatus).length > 0 && !staticApps.some(a => appsStatus[a.id]?.isAuthorized) && (
+                    <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+                      Nenhum aplicativo liberado para o seu nível de acesso.
+                    </p>
+                  )}
+                  <MinhaArea modo="codigo" />
                 </div>
               )}
             </motion.div>
