@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Portal Shalom — Meu grupo</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#fbf8ef;color:#0f2147}
+  header{background:#0f2147;color:#fff;padding:16px;border-bottom:4px solid #c9a227}
+  h1{font-size:19px;margin:0} h2{font-size:15px;margin:18px 0 8px}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid #e4dcc2;border-radius:12px;padding:14px;margin-bottom:10px}
+  button{font:inherit;border:0;border-radius:10px;background:#0f2147;color:#fff;padding:11px 16px;cursor:pointer}
+  button.sec{background:#fff;color:#0f2147;border:1px solid #c9a227;padding:7px 12px;font-size:14px}
+  input{font:inherit;width:100%;box-sizing:border-box;padding:12px;border:1px solid #c9a227;border-radius:10px;margin-bottom:10px;text-transform:uppercase}
+  summary{cursor:pointer;font-weight:600}
+  .p{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #eee6cc}
+  small{color:#5b6475;display:block} a{color:#0f2147}
+  .code{font:700 20px monospace;letter-spacing:2px;background:#fbf0c6;padding:8px;border-radius:8px;margin-top:6px;user-select:all}
+  .erro{color:#a8322a}
+</style>
+</head>
+<body>
+<header><h1>Portal Shalom</h1></header>
+<main id="app">Carregando…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb = supabase.createClient('https://dboghzaksyhrngdhyyie.supabase.co', 'sb_publishable_z8MJKCtOo7s_oTXEynTBNg_ByaYLygy');
+const app = document.getElementById('app');
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const add = (parent, ...kids) => (kids.forEach(k => k && parent.appendChild(k)), parent);
+const botao = (texto, acao, cls) => { const b = el('button', texto, cls); b.onclick = async () => { b.disabled = true; try { await acao(b); } finally { b.disabled = false; } }; return b; };
+async function rpc(nome, args) { const { data, error } = await sb.rpc(nome, args); if (error) throw error; return data; }
+
+function sair() { return botao('Sair', async () => { await sb.auth.signOut(); location.reload(); }, 'sec'); }
+
+function codigoPara(pessoa, alvo) {
+  return botao('Gerar código', async b => {
+    try {
+      const c = await rpc('portal_codigo_pessoa', { p_pessoa: pessoa.id });
+      add(alvo, el('div', c, 'code'), el('small', 'Envie só para ' + pessoa.nome + '. Vale 7 dias, uma vez.'));
+      b.remove();
+    } catch (e) { add(alvo, el('small', e.message, 'erro')); }
+  }, 'sec');
+}
+
+function linha(p, papel) {
+  const row = el('div', null, 'p'), info = el('div');
+  add(info, el('span', p.nome));
+  const det = [papel, p.nivel, p.ativo === false ? 'inativo' : null, p.tem_acesso ? 'já tem acesso' : null].filter(Boolean).join(' · ');
+  if (det) add(info, el('small', det));
+  (p.telefones || []).forEach(t => { const a = el('a', t); a.href = 'https://wa.me/55' + t.replace(/\D/g, ''); a.target = '_blank'; a.rel = 'noopener'; add(info, add(el('small'), a)); });
+  add(row, info);
+  if (!p.tem_acesso && p.ativo !== false) add(row, codigoPara(p, info));
+  return row;
+}
+
+function grupo(g) {
+  const d = el('details', null, 'card');
+  add(d, el('summary', g.nome));
+  let carregado = false;
+  d.ontoggle = async () => {
+    if (!d.open || carregado) return;
+    carregado = true;
+    try {
+      const r = await rpc('portal_grupo', { p_unidade: g.id });
+      r.lideres.forEach(p => add(d, linha(p, g.tipo === 'celula' ? 'Formador' : 'Pastor')));
+      if (!r.lideres.length) add(d, el('small', 'Sem líder definido.'));
+      add(d, el('h2', r.membros.length + ' membros'));
+      const lideres = new Set(r.lideres.map(p => p.id));
+      r.membros.filter(p => !lideres.has(p.id)).forEach(p => add(d, linha(p)));
+    } catch (e) { carregado = false; add(d, el('small', e.message, 'erro')); }
+  };
+  return d;
+}
+
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    app.replaceChildren(add(el('div', null, 'card'), el('p', 'Entre com a sua conta Google.'),
+      botao('Entrar com Google', () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }))));
+    return;
+  }
+  const r = await rpc('portal_inicio');
+  if (!r.pessoa) {
+    const campo = el('input'); campo.placeholder = 'Seu código'; campo.maxLength = 10;
+    const erro = el('p', '', 'erro');
+    app.replaceChildren(add(el('div', null, 'card'),
+      el('p', 'Conta: ' + session.user.email), el('p', 'Digite o código que seu coordenador enviou.'), campo,
+      botao('Confirmar', async () => {
+        erro.textContent = '';
+        try { await rpc('portal_usar_convite', { p_codigo: campo.value }); await iniciar(); }
+        catch (e) { erro.textContent = e.message; }
+      }), erro), sair());
+    return;
+  }
+  const topo = add(el('div', null, 'card'), el('strong', r.pessoa.nome));
+  if (r.pessoa.admin) add(topo, el('small', 'Administrador'));
+  r.funcoes.forEach(f => add(topo, el('small', f.nome + (f.unidade ? ' — ' + f.unidade : ''))));
+  if (r.participo.length) add(topo, el('small', 'Participo: ' + r.participo.join(', ')));
+  app.replaceChildren(topo);
+  if (r.grupos.length) { add(app, el('h2', r.pessoa.admin ? 'Células e grupos' : 'Meu grupo')); r.grupos.forEach(g => add(app, grupo(g))); }
+  add(app, sair());
+}
+
+iniciar().catch(e => { app.replaceChildren(el('p', 'Não foi possível carregar: ' + e.message, 'erro'), sair()); });
+</script>
+</body>
+</html>
