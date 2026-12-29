@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabase";
 
 type Pessoa = { id: string; nome: string; nivel?: string; ativo?: boolean; tem_acesso?: boolean; telefones?: string[]; atribuicao?: string };
 type Funcao = { codigo: string; nome: string; area: string; unidade: string | null; unidade_nome: string | null; pessoas: Pessoa[] };
-type Grupo = { id: string; nome: string; tipo: string };
+type Grupo = { id: string; nome: string; tipo: string; missao: string };
 type Inicio = { pessoa: { nome: string; admin: boolean } | null; grupos?: Grupo[]; funcoes?: { nome: string; unidade: string | null }[] };
 
 const AREAS: Record<string, string> = { governo: "Governo", economica: "Econômica", apostolica: "Apostólica", formativa: "Formativa" };
@@ -161,8 +161,22 @@ export default function MinhaArea({ modo }: { modo: "codigo" | "equipe" }) {
         {inicio.funcoes?.map((f, i) => <p key={i} className={muted}>{f.nome}{f.unidade ? ` — ${f.unidade}` : ""}</p>)}
       </div>
 
-      {!!inicio.grupos?.length && <h2 className="font-display font-bold text-lg pt-2">Células e grupos</h2>}
-      {inicio.grupos?.map(g => <CartaoGrupo key={g.id} g={g} />)}
+      {[...new Set(inicio.grupos?.map(g => g.missao) ?? [])].map(missao => (
+        <React.Fragment key={missao}>
+          <h2 className="font-display font-bold text-lg pt-2">Células e grupos — Missão {missao.replace(/-[A-Z]{2}$/, "")}</h2>
+          {[["celula", "Células"], ["grupo_oracao", "Grupos de oração"]].map(([tipo, titulo]) => {
+            const lista = inicio.grupos!.filter(g => g.missao === missao && g.tipo === tipo);
+            return lista.length ? (
+              <details key={tipo} className={card}>
+                <summary className="cursor-pointer font-semibold text-sm">{titulo} ({lista.length})</summary>
+                <div className="space-y-2 mt-3">
+                  {lista.map(g => <CartaoGrupo key={g.id} g={g} />)}
+                </div>
+              </details>
+            ) : null;
+          })}
+        </React.Fragment>
+      ))}
 
       {!!equipe.length && <h2 className="font-display font-bold text-lg pt-2">Minha equipe — Guarulhos</h2>}
       {Object.entries(AREAS).map(([area, titulo]) => {
