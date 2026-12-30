@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 type Pessoa = { id: string; nome: string; nivel?: string; ativo?: boolean; tem_acesso?: boolean; telefones?: string[]; atribuicao?: string };
-type Funcao = { codigo: string; nome: string; area: string; unidade: string | null; unidade_nome: string | null; pessoas: Pessoa[] };
+type Acesso = { edita?: string | null; so_ve?: string | null };
+type Funcao = Acesso & { codigo: string; nome: string; area: string; unidade: string | null; unidade_nome: string | null; pessoas: Pessoa[] };
 type Grupo = { id: string; nome: string; tipo: string; missao: string };
-type Inicio = { pessoa: { nome: string; admin: boolean } | null; grupos?: Grupo[]; funcoes?: { nome: string; unidade: string | null }[] };
+type Inicio = { pessoa: { nome: string; admin: boolean } | null; grupos?: Grupo[]; funcoes?: (Acesso & { nome: string; unidade: string | null })[] };
 
 const AREAS: Record<string, string> = { governo: "Governo", economica: "Econômica", apostolica: "Apostólica", formativa: "Formativa" };
 const card = "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4";
@@ -47,6 +48,16 @@ function LinhaPessoa({ p, papel, children }: { p: Pessoa; papel?: string; childr
         </div>
       )}
       {erro && <p className="text-xs text-red-600 mt-1">{erro}</p>}
+    </div>
+  );
+}
+
+function Acessos({ a }: { a: Acesso }) {
+  if (!a.edita && !a.so_ve) return null;
+  return (
+    <div className={`${muted} mt-1`}>
+      {a.edita && <p><span className="font-semibold">Edita:</span> {a.edita}</p>}
+      {a.so_ve && <p><span className="font-semibold">Só vê:</span> {a.so_ve}</p>}
     </div>
   );
 }
@@ -98,6 +109,7 @@ function CartaoFuncao({ f, recarregar }: { f: Funcao; recarregar: () => Promise<
         {f.nome}{f.unidade_nome ? ` — ${f.unidade_nome}` : ""}
         <span className={`block ${muted}`}>{f.pessoas.map(p => p.nome.split(" ")[0]).join(", ") || "vago"}</span>
       </summary>
+      <Acessos a={f} />
       {f.pessoas.map(p => (
         <LinhaPessoa key={p.atribuicao} p={p}>
           <button
@@ -158,7 +170,12 @@ export default function MinhaArea({ modo }: { modo: "codigo" | "equipe" }) {
       <div className={card}>
         <p className="font-semibold">{inicio.pessoa!.nome}</p>
         {inicio.pessoa!.admin && <p className={muted}>Administrador</p>}
-        {inicio.funcoes?.map((f, i) => <p key={i} className={muted}>{f.nome}{f.unidade ? ` — ${f.unidade}` : ""}</p>)}
+        {inicio.funcoes?.map((f, i) => (
+          <div key={i} className="mt-2">
+            <p className="text-sm font-medium">{f.nome}{f.unidade ? ` — ${f.unidade}` : ""}</p>
+            <Acessos a={f} />
+          </div>
+        ))}
       </div>
 
       {[...new Set(inicio.grupos?.map(g => g.missao) ?? [])].map(missao => (
